@@ -3,122 +3,152 @@
 import { useEffect, useRef } from "react"
 
 /**
- * A still lake of blue liquid mercury.
- *
- *  - A real 2D wave simulation (fixed 60 Hz step) runs on a coarse grid on the
- *    CPU and is uploaded as a half-float height texture each frame.
- *  - The shader turns that height field into normals and shades the surface as
- *    polished navy chrome, reflecting a soft night sky with a few light strips;
- *    the reflections bend naturally as ripples pass through them.
- *  - Moving the cursor drags a smooth wake through the surface, clicking drops
- *    a bead into it, and when left alone, slow swells and the odd drip keep it
- *    gently alive.
+ * Interactive liquid-mercury field rendered with a raw WebGL fragment shader.
+ *  - Blobs are metaballs; the field is shaded as a chrome surface reflecting
+ *    a procedural navy "studio" environment.
+ *  - The cursor is its own droplet that nearby beads are drawn toward.
+ *  - Click / tap to splash: beads scatter and tiny droplets fly off, then re-merge.
+ *  - Physics runs on a fixed 120 Hz step so motion is identical at any frame rate,
+ *    and render resolution adapts to keep the frame rate up.
  */
 
-const VERT = `#version 300 es
-in vec2 a_pos;
+const STEP = 1 / 120
+
+const MAX = 28
+
+const VERT = `
+attribute vec2 a_pos;
 void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
 `
 
-const FRAG = `#version 300 es
+const FRAG = `
 precision highp float;
-uniform sampler2D u_h;
-uniform vec2 u_texel;   // 1 / grid size
 uniform vec2 u_res;
 uniform float u_time;
-uniform vec2 u_light;   // soft key light position (follows the cursor)
-uniform float u_aspect;
-out vec4 outColor;
+uniform vec3 u_b[${MAX}];
+uniform vec2 u_light;
 
-// Night sky over the lake: x = across, e = elevation above the horizon.
-// Kept dark with a few crisp lights, so the surface reads as polished metal.
-vec3 sky(float x, float e) {
-  float eu = max(e, 0.0);
-  vec3 horizon = vec3(0.34, 0.46, 0.88);
-  vec3 mid = vec3(0.06, 0.12, 0.34);
-  vec3 zenith = vec3(0.012, 0.028, 0.09);
-  vec3 c = mix(horizon, mid, smoothstep(0.0, 0.16, eu));
-  c = mix(c, zenith, smoothstep(0.16, 0.65, eu));
-  c += vec3(0.40, 0.55, 1.0) * exp(-eu * 30.0) * 0.45;
+const float T = 1.0;
 
-  // tall light strips — the long wavy streaks that make liquid metal read as metal
-  float s1 = exp(-pow((x + 0.55) * 11.0, 2.0));
-  float s2 = exp(-pow((x - 0.62) * 13.0, 2.0));
-  float s3 = exp(-pow((x - 0.05) * 18.0, 2.0));
-  float fall = smoothstep(0.6, 0.02, eu);
-  c += vec3(0.55, 0.68, 1.0) * (s1 * 0.75 + s2 * 0.9 + s3 * 0.4) * fall;
+// Procedural environment: a navy studio with soft lights (y = up, z = toward viewer).
+vec3 env(vec3 r) {
+  float y = r.y;
+  vec3 floorC = vec3(0.006, 0.014, 0.045);
+  vec3 horizon = vec3(0.42, 0.56, 0.92);
+  vec3 sky = vec3(0.26, 0.38, 0.72);
+  vec3 zenith = vec3(0.12, 0.20, 0.46);
+  vec3 c = mix(floorC, horizon, smoothstep(-0.35, 0.0, y));
+  c = mix(c, sky, smoothstep(0.0, 0.35, y));
+  c = mix(c, zenith, smoothstep(0.5, 1.0, y));
+  // broad diagonal sheen across the sky so flat tops are never uniform
+  c *= 0.75 + 0.5 * smoothstep(-0.9, 0.9, r.x * 0.9 + y * 0.4);
 
-  // soft moon-like key light that drifts with the cursor
-  vec2 d = vec2(x - u_light.x, (e - 0.12 - u_light.y) * 1.8);
-  c += vec3(0.72, 0.82, 1.0) * exp(-dot(d, d) * 55.0) * 0.85;
+  // thin bright horizon line
+  c += vec3(0.7, 0.82, 1.0) * exp(-abs(y - 0.01) * 38.0) * 0.8;
 
-  // below the horizon: the far, dark shore — blended, never a hard cut
-  vec3 shore = vec3(0.012, 0.022, 0.06);
-  return mix(shore, c, smoothstep(-0.07, 0.015, e));
+  // big overhead softbox — drifts with the cursor so reflections slide around
+  vec2 sb = vec2(r.x - (u_light.x * 0.35 - 0.12), y - (0.62 + u_light.y * 0.12));
+  float box = smoothstep(0.30, 0.04, max(abs(sb.x) * 0.7, abs(sb.y) * 1.7));
+  c += vec3(0.88, 0.94, 1.0) * box * 1.5;
+
+  // vertical strip lights on both sides
+  float stripR = smoothstep(0.05, 0.0, abs(r.x - 0.72)) * smoothstep(-0.2, 0.4, y);
+  float stripL = smoothstep(0.035, 0.0, abs(r.x + 0.62)) * smoothstep(-0.1, 0.5, y);
+  c += vec3(0.50, 0.66, 1.0) * stripR * 1.1 + vec3(0.35, 0.48, 0.95) * stripL * 0.7;
+
+  // subtle bands in the sky for that liquid-metal ripple look
+  c += vec3(0.08, 0.12, 0.25) * smoothstep(0.02, 0.0, abs(y - 0.33 - r.x * 0.08)) ;
+  return c;
 }
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
-float H(vec2 uv) { return texture(u_h, uv).r; }
-
 void main() {
   vec2 frag = gl_FragCoord.xy;
-  vec2 uv = frag / u_res;
   vec2 p = (frag - 0.5 * u_res) / u_res.y;
+  float px = 1.0 / u_res.y;
 
-  // --- simulated ripples: central differences on the filtered height field ---
-  vec2 tx = vec2(u_texel.x, 0.0);
-  vec2 ty = vec2(0.0, u_texel.y);
-  vec2 grad = vec2(H(uv + tx) - H(uv - tx), H(uv + ty) - H(uv - ty));
-  // a wider stencil blended in keeps fine ripples smooth, never jaggy
-  grad = mix(grad, 0.5 * vec2(H(uv + 2.0 * tx) - H(uv - 2.0 * tx), H(uv + 2.0 * ty) - H(uv - 2.0 * ty)), 0.4);
-
-  // --- slow ambient swells (analytic) ---
-  float t = u_time;
-  vec2 amb = vec2(0.0);
-  vec2 dirs[3];
-  dirs[0] = normalize(vec2(1.0, 0.35));
-  dirs[1] = normalize(vec2(-0.6, 1.0));
-  dirs[2] = normalize(vec2(0.2, -1.0));
-  float freq[3];
-  freq[0] = 5.0; freq[1] = 7.5; freq[2] = 11.0;
-  float spd[3];
-  spd[0] = 0.35; spd[1] = 0.45; spd[2] = 0.6;
-  float amp[3];
-  amp[0] = 0.014; amp[1] = 0.009; amp[2] = 0.005;
-  for (int i = 0; i < 3; i++) {
-    float ph = dot(dirs[i], p) * freq[i] - t * spd[i];
-    amb += dirs[i] * cos(ph) * amp[i] * freq[i];
+  float f = 0.0;
+  vec2 g = vec2(0.0);
+  for (int i = 0; i < ${MAX}; i++) {
+    vec3 b = u_b[i];
+    if (b.z <= 0.0) continue;
+    vec2 d = p - b.xy;
+    float d2 = dot(d, d) + 1e-5;
+    float r2 = b.z * b.z;
+    float v = r2 / d2;
+    f += v;
+    g += -2.0 * v / d2 * d;
   }
 
-  vec2 slope = grad * 1.15 + amb;
-  vec3 n = normalize(vec3(-slope, 1.0));
+  // ---------- background ----------
+  vec2 uv = frag / u_res;
+  vec3 bg = mix(vec3(0.012, 0.025, 0.070), vec3(0.030, 0.060, 0.150), uv.y);
+  bg += vec3(0.05, 0.09, 0.22) * smoothstep(0.9, 0.0, length(p - vec2(0.35, 0.15)));
+  // soft reflective glow pooled around the mercury
+  bg += vec3(0.10, 0.18, 0.42) * smoothstep(0.15, 0.95, f) * 0.35;
+  // vignette
+  bg *= mix(1.0, 0.55, smoothstep(0.4, 1.25, length(p * vec2(0.85, 1.0))));
 
-  // --- reflection: looking out over a lake ---
-  // farther away (top of screen) shows sky near the horizon,
-  // up close (bottom) shows higher up the sky
-  float baseE = mix(0.55, 0.07, smoothstep(0.0, 1.0, uv.y));
-  float e = baseE + n.y * 0.6;
-  float x = (uv.x - 0.5) * u_aspect * 0.9 + n.x * 0.6;
-  vec3 col = sky(x, e);
+  // ---------- mercury surface ----------
+  float k = 2.4;
+  float e = max(f - T, 0.0);
+  float ex = exp(-e * k);
+  float h = 1.0 - ex;                  // height 0..1
+  vec2 dh = k * ex * g;                // gradient of height
+  vec3 n = normalize(vec3(-dh * 0.018, 1.0));
 
-  // mercury tint: deep navy chrome, silvering at grazing angles
-  float fres = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
-  col *= mix(vec3(0.62, 0.74, 1.0), vec3(1.0), clamp(fres * 4.0, 0.0, 1.0));
+  vec3 viewDir = vec3(0.0, 0.0, -1.0);
+  vec3 r = reflect(viewDir, n);
+  // map screen-space to an env direction: tilt so flat tops show the dark room
+  // treat the camera as looking down on a puddle: flat tops mirror the sky,
+  // upper rims catch the softbox, lower rims fall into the dark floor.
+  vec3 rd = normalize(vec3(r.x, r.z * 0.62 + r.y * 0.85, 0.0) + vec3(0.0, 0.0, 1e-3));
+  vec3 refl = env(rd);
 
-  // crisp highlight off the key light on ripple crests
-  vec3 L = normalize(vec3(u_light.x * 0.5, 0.55 + u_light.y * 0.4, 0.8));
-  vec3 Hh = normalize(L + vec3(0.0, 0.0, 1.0));
-  col += vec3(0.85, 0.92, 1.0) * pow(max(dot(n, Hh), 0.0), 260.0) * 0.9;
+  float fres = pow(1.0 - clamp(n.z, 0.0, 1.0), 2.0);
+  vec3 tint = vec3(0.74, 0.82, 1.0);
+  vec3 col = refl * mix(tint, vec3(1.0), fres * 0.6);
 
-  // depth & vignette
-  col *= mix(1.0, 0.45, smoothstep(0.35, 1.25, length(p * vec2(0.8, 1.05))));
-  col += (hash(frag + fract(t) * 91.0) - 0.5) * 0.012;
-  outColor = vec4(col, 1.0);
+  // crisp specular glints from the key light
+  vec3 L = normalize(vec3(u_light * 0.6 + vec2(-0.2, 0.55), 0.75));
+  vec3 H = normalize(L - viewDir);
+  float spec = pow(max(dot(n, H), 0.0), 140.0);
+  col += vec3(0.9, 0.95, 1.0) * spec * 1.4;
+  float spec2 = pow(max(dot(n, normalize(vec3(0.6, -0.3, 0.75) - viewDir)), 0.0), 60.0);
+  col += vec3(0.30, 0.45, 0.95) * spec2 * 0.5;
+
+  // inner shading so the rim reads as rounded
+  col *= mix(0.85, 1.0, smoothstep(0.0, 0.6, h));
+
+  // anti-aliased edge
+  float w = length(g) * px * 1.25 + 1e-4;
+  float a = smoothstep(T - w, T + w, f);
+
+  vec3 outc = mix(bg, col, a);
+
+  // contact shadow-ish darkening just outside the edge
+  outc *= 1.0 - (1.0 - a) * smoothstep(0.55, 0.98, f) * 0.35;
+
+  // film grain
+  outc += (hash(frag + fract(u_time) * 100.0) - 0.5) * 0.018;
+
+  gl_FragColor = vec4(outc, 1.0);
 }
 `
 
-const STEP = 1 / 60
+type Blob = {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  r: number
+  baseR: number
+  ax: number
+  ay: number
+  phase: number
+  life: number // <0 = permanent, else seconds remaining (splash droplets)
+}
 
 export default function Mercury({ className }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -126,11 +156,13 @@ export default function Mercury({ className }: { className?: string }) {
   useEffect(() => {
     const canvas = ref.current
     if (!canvas) return
-    const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" })
+    const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: false, alpha: false })
     if (!gl) {
-      canvas.style.background = "linear-gradient(180deg, #5a74c4 0%, #1a2f6b 35%, #07122e 75%, #040a1a 100%)"
+      canvas.style.background =
+        "radial-gradient(60% 60% at 65% 45%, #2a4d9a 0%, #0b1a3d 45%, #040a1a 100%)"
       return
     }
+
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
     const compile = (type: number, src: string) => {
@@ -153,154 +185,146 @@ export default function Mercury({ className }: { className?: string }) {
     gl.enableVertexAttribArray(loc)
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
 
-    const uH = gl.getUniformLocation(prog, "u_h")
-    const uTexel = gl.getUniformLocation(prog, "u_texel")
     const uRes = gl.getUniformLocation(prog, "u_res")
     const uTime = gl.getUniformLocation(prog, "u_time")
+    const uB = gl.getUniformLocation(prog, "u_b")
     const uLight = gl.getUniformLocation(prog, "u_light")
-    const uAspect = gl.getUniformLocation(prog, "u_aspect")
 
-    const tex = gl.createTexture()
-    gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, tex)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
-    gl.uniform1i(uH, 0)
-
-    // ---------- canvas size (adaptive) ----------
+    let W = 0
+    let H = 0
+    let aspect = 1
     const topRes = Math.min(window.devicePixelRatio || 1, 1.5)
     let res = topRes
     let cssW = 1
     let cssH = 1
-    let W = 1
-    let Hpx = 1
     const applySize = () => {
       W = Math.max(1, Math.round(cssW * res))
-      Hpx = Math.max(1, Math.round(cssH * res))
+      H = Math.max(1, Math.round(cssH * res))
       canvas.width = W
-      canvas.height = Hpx
-      gl.viewport(0, 0, W, Hpx)
+      canvas.height = H
+      gl.viewport(0, 0, W, H)
     }
-
-    // ---------- wave grid ----------
-    let cols = 2
-    let rows = 2
-    let cur = new Float32Array(4) // height now
-    let old = new Float32Array(4) // height one step ago
-    let damp = new Float32Array(4) // per-cell damping (stronger at the edges)
-
-    const buildGrid = () => {
-      const cell = cssW < 700 ? 4.5 : 5.5 // css px per cell
-      cols = Math.max(32, Math.round(cssW / cell))
-      rows = Math.max(32, Math.round(cssH / cell))
-      cur = new Float32Array(cols * rows)
-      old = new Float32Array(cols * rows)
-      damp = new Float32Array(cols * rows)
-      const edge = 10
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-          const dEdge = Math.min(x, y, cols - 1 - x, rows - 1 - y)
-          // absorb waves near the border so they fade out instead of bouncing back
-          damp[y * cols + x] = 0.991 - 0.06 * Math.max(0, 1 - dEdge / edge) ** 2
-        }
-      }
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, cols, rows, 0, gl.RED, gl.FLOAT, cur)
-    }
-
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
-      const changed = Math.abs(rect.width - cssW) > 1 || Math.abs(rect.height - cssH) > 1
       cssW = Math.max(1, rect.width)
       cssH = Math.max(1, rect.height)
+      aspect = cssW / cssH
       applySize()
-      if (changed) buildGrid()
     }
     resize()
 
-    /** Push the surface down with a smooth bump (radius in cells). */
-    const disturb = (gx: number, gy: number, radius: number, amount: number) => {
-      const r = Math.ceil(radius * 2)
-      const x0 = Math.max(1, Math.floor(gx - r))
-      const x1 = Math.min(cols - 2, Math.ceil(gx + r))
-      const y0 = Math.max(1, Math.floor(gy - r))
-      const y1 = Math.min(rows - 2, Math.ceil(gy + r))
-      const inv = 1 / (radius * radius)
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const dx = x - gx
-          const dy = y - gy
-          cur[y * cols + x] -= amount * Math.exp(-(dx * dx + dy * dy) * inv)
-        }
+    // ---------- blobs ----------
+    // Coordinates are in shader space: y in [-0.5, 0.5], x in [-aspect/2, aspect/2].
+    const blobs: Blob[] = []
+    const mk = (ax: number, ay: number, r: number): Blob => ({
+      x: ax, y: ay, vx: 0, vy: 0, r, baseR: r, ax, ay, phase: Math.random() * Math.PI * 2, life: -1,
+    })
+    const layout = () => {
+      blobs.length = 0
+      const s = aspect < 1 ? 0.55 : Math.min(1, aspect / 1.6) // spread on narrow screens
+      const portrait = aspect < 1
+      const cx = portrait ? 0.08 * aspect : 0.22 * aspect
+      const cy = portrait ? 0.2 : 0.02
+      const k = portrait ? 0.62 : 1 // radius scale
+      // main pool
+      blobs.push(mk(cx, cy, 0.105 * k))
+      blobs.push(mk(cx + 0.13 * s, cy + 0.06 * k, 0.08 * k))
+      blobs.push(mk(cx - 0.1 * s, cy - 0.07 * k, 0.07 * k))
+      blobs.push(mk(cx + 0.06 * s, cy - 0.12 * k, 0.06 * k))
+      blobs.push(mk(cx - 0.05 * s, cy + 0.12 * k, 0.055 * k))
+      // satellite beads
+      const beads = aspect > 1 ? 11 : 7
+      for (let i = 0; i < beads; i++) {
+        const a = (i / beads) * Math.PI * 2 + Math.random() * 0.4
+        const dist = 0.26 + Math.random() * 0.2
+        blobs.push(
+          portrait
+            ? mk(
+                Math.cos(a) * aspect * (0.3 + Math.random() * 0.12),
+                cy + Math.sin(a) * (0.17 + Math.random() * 0.06),
+                0.012 + Math.random() * 0.018
+              )
+            : mk(
+                cx + Math.cos(a) * dist * 1.25 * s,
+                cy + Math.sin(a) * dist * 0.85,
+                0.018 + Math.random() * 0.03
+              )
+        )
       }
     }
+    layout()
 
-    const simulate = () => {
-      const c = cols
-      for (let y = 1; y < rows - 1; y++) {
-        let i = y * c + 1
-        for (let x = 1; x < c - 1; x++, i++) {
-          const v = (cur[i - 1] + cur[i + 1] + cur[i - c] + cur[i + c]) * 0.5 - old[i]
-          old[i] = v * damp[i]
-        }
-      }
-      const tmp = cur
-      cur = old
-      old = tmp
-    }
-
-    // ---------- input ----------
-    const pointer = { x: 0, y: 0, px: 0, py: 0, active: false, last: 0 }
+    const cursor = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, r: 0, active: false, last: 0 }
     const light = { x: 0, y: 0 }
-    let simT = 0
-    let lastInteract = -10
 
-    // grid coords: x left→right, y bottom→top (texture row 0 is the bottom)
-    const toGrid = (cx: number, cy: number) => {
+    const toShader = (clientX: number, clientY: number) => {
       const rect = canvas.getBoundingClientRect()
-      return {
-        x: ((cx - rect.left) / rect.width) * (cols - 1),
-        y: (1 - (cy - rect.top) / rect.height) * (rows - 1),
-        inside: cx >= rect.left && cx <= rect.right && cy >= rect.top && cy <= rect.bottom,
-      }
+      const nx = (clientX - rect.left) / rect.height - (0.5 * rect.width) / rect.height
+      const ny = 0.5 - (clientY - rect.top) / rect.height
+      return { x: nx, y: ny }
     }
+
     const onMove = (e: PointerEvent) => {
-      const g = toGrid(e.clientX, e.clientY)
-      if (!g.inside) {
-        pointer.active = false
-        return
+      const p = toShader(e.clientX, e.clientY)
+      const rect = canvas.getBoundingClientRect()
+      const inside = e.clientY >= rect.top && e.clientY <= rect.bottom
+      cursor.tx = p.x
+      cursor.ty = p.y
+      if (!cursor.active && inside) {
+        cursor.x = p.x
+        cursor.y = p.y
+        cursor.vx = cursor.vy = 0
       }
-      if (!pointer.active) {
-        pointer.px = g.x
-        pointer.py = g.y
-      }
-      pointer.x = g.x
-      pointer.y = g.y
-      pointer.active = true
-      pointer.last = performance.now()
-      lastInteract = simT
+      cursor.active = inside
+      cursor.last = performance.now()
     }
     const onLeave = () => {
-      pointer.active = false
+      cursor.active = false
+    }
+
+    const splash = (cx: number, cy: number) => {
+      for (const b of blobs) {
+        const dx = b.x - cx
+        const dy = b.y - cy
+        const d = Math.hypot(dx, dy) + 0.02
+        const f = 0.9 * Math.exp(-d * 4)
+        b.vx += (dx / d) * f
+        b.vy += (dy / d) * f
+      }
+      // spawn droplets
+      const free = MAX - 1 - blobs.length
+      const n = Math.min(free, 7)
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2
+        const sp = 0.6 + Math.random() * 0.9
+        const r = 0.008 + Math.random() * 0.016
+        blobs.push({
+          x: cx, y: cy,
+          vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          r, baseR: r, ax: cx, ay: cy, phase: 0,
+          life: 1.6 + Math.random() * 1.2,
+        })
+      }
+      cursor.r = 0.01
     }
     const onDown = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect()
+      if (e.clientY < rect.top || e.clientY > rect.bottom) return
       const t = e.target as HTMLElement | null
       if (t && t.closest("a,button,[data-no-splash]")) return
-      const g = toGrid(e.clientX, e.clientY)
-      if (!g.inside) return
-      // a bead dropped into the pool
-      disturb(g.x, g.y, 2.6, 3.2)
-      lastInteract = simT
+      const p = toShader(e.clientX, e.clientY)
+      splash(p.x, p.y)
     }
 
     window.addEventListener("pointermove", onMove, { passive: true })
     window.addEventListener("pointerdown", onDown, { passive: true })
-    window.addEventListener("pointercancel", onLeave, { passive: true })
     document.addEventListener("pointerleave", onLeave)
     window.addEventListener("blur", onLeave)
-    const ro = new ResizeObserver(resize)
+    const ro = new ResizeObserver(() => {
+      const prevAspect = aspect
+      resize()
+      if (Math.abs(prevAspect - aspect) > 0.02) layout()
+    })
     ro.observe(canvas)
 
     let visible = true
@@ -313,47 +337,82 @@ export default function Mercury({ className }: { className?: string }) {
     })
     io.observe(canvas)
 
-    // ---------- loop ----------
-    let nextDrip = 1.2
+    const data = new Float32Array(MAX * 3)
     let raf = 0
     let prev = performance.now()
     const start = prev
+    let simT = 0
     let acc = 0
     let frameAvg = 1 / 60
     let lastAdjust = prev
 
-    const step = () => {
-      simT += STEP
-      if (pointer.active && performance.now() - pointer.last > 2500) pointer.active = false
+    const step = (dt: number) => {
+      simT += dt
+      const t = simT
+      const speed = reduced ? 0.25 : 1
 
-      // cursor wake: a smooth trail of small pushes along the path moved this step
-      if (pointer.active) {
-        const dx = pointer.x - pointer.px
-        const dy = pointer.y - pointer.py
-        const dist = Math.hypot(dx, dy)
-        if (dist > 0.05) {
-          const n = Math.min(12, Math.ceil(dist / 0.8))
-          const strength = Math.min(0.55, dist * 0.09) / n
-          for (let k = 1; k <= n; k++) {
-            disturb(pointer.px + (dx * k) / n, pointer.py + (dy * k) / n, 2.1, strength)
+      // idle cursor fades out on touch devices
+      if (performance.now() - cursor.last > 2500) cursor.active = false
+
+      // cursor droplet: critically damped spring, so it glides without lag or overshoot
+      const kC = 140
+      const cC = 2 * Math.sqrt(kC)
+      cursor.vx += ((cursor.tx - cursor.x) * kC - cursor.vx * cC) * dt
+      cursor.vy += ((cursor.ty - cursor.y) * kC - cursor.vy * cC) * dt
+      cursor.x += cursor.vx * dt
+      cursor.y += cursor.vy * dt
+      const targetR = cursor.active ? (aspect < 1 ? 0.035 : 0.05) : 0
+      cursor.r += (targetR - cursor.r) * Math.min(1, dt * 5)
+
+      light.x += ((cursor.active ? cursor.x : 0) - light.x) * dt * 2
+      light.y += ((cursor.active ? cursor.y : 0) - light.y) * dt * 2
+
+      for (let i = blobs.length - 1; i >= 0; i--) {
+        const b = blobs[i]
+        if (b.life >= 0) {
+          b.life -= dt
+          if (b.life <= 0) {
+            blobs.splice(i, 1)
+            continue
+          }
+          // droplets arc back toward the cursor or the main pool...
+          const tx = cursor.active ? cursor.x : blobs[0].x
+          const ty = cursor.active ? cursor.y : blobs[0].y
+          b.vx += (tx - b.x) * dt * 1.6
+          b.vy += (ty - b.y) * dt * 1.6
+          // ...and melt in once they reach it, rather than just vanishing
+          const home = Math.hypot(tx - b.x, ty - b.y)
+          const reachR = cursor.active ? cursor.r : blobs[0].r
+          if (home < reachR * 0.8) b.life = Math.min(b.life, 0.25)
+          b.r = b.baseR * Math.min(1, b.life * 4)
+        } else {
+          // drift around its anchor
+          const wob = 0.035
+          const tx = b.ax + Math.sin(t * 0.35 * speed + b.phase) * wob + Math.sin(t * 0.17 * speed + b.phase * 2.1) * wob
+          const ty = b.ay + Math.cos(t * 0.29 * speed + b.phase * 1.3) * wob
+          b.vx += (tx - b.x) * dt * 3.2
+          b.vy += (ty - b.y) * dt * 3.2
+          // breathing radius
+          b.r = b.baseR * (1 + Math.sin(t * 0.8 * speed + b.phase) * 0.06)
+        }
+        // attraction to cursor — beads stretch toward it like real mercury
+        if (cursor.active && cursor.r > 0.01) {
+          const dx = cursor.x - b.x
+          const dy = cursor.y - b.y
+          const d = Math.hypot(dx, dy) + 1e-4
+          const reach = 0.32
+          if (d < reach) {
+            const f = (1 - d / reach) ** 2 * 2.6
+            b.vx += (dx / d) * f * dt
+            b.vy += (dy / d) * f * dt
           }
         }
-        pointer.px = pointer.x
-        pointer.py = pointer.y
+        const damp = Math.exp(-dt * 4.2)
+        b.vx *= damp
+        b.vy *= damp
+        b.x += b.vx * dt
+        b.y += b.vy * dt
       }
-
-      // left alone, the odd drip falls into the pool
-      if (!reduced && simT - lastInteract > 3 && simT > nextDrip) {
-        disturb(cols * (0.35 + Math.random() * 0.55), rows * (0.15 + Math.random() * 0.7), 2.2, 1.1 + Math.random() * 0.8)
-        nextDrip = simT + 2.2 + Math.random() * 2.8
-      }
-
-      simulate()
-
-      const lx = pointer.active ? (pointer.x / cols - 0.5) * 0.9 : Math.sin(simT * 0.07) * 0.25
-      const ly = pointer.active ? (pointer.y / rows - 0.5) * 0.12 : 0
-      light.x += (lx - light.x) * STEP * 1.5
-      light.y += (ly - light.y) * STEP * 1.5
     }
 
     const tick = (now: number) => {
@@ -363,12 +422,13 @@ export default function Mercury({ className }: { className?: string }) {
       prev = now
       acc += Math.min(frame, 0.05)
       let n = 0
-      while (acc >= STEP && n < 4) {
-        step()
+      while (acc >= STEP && n < 8) {
+        step(STEP)
         acc -= STEP
         n++
       }
 
+      // keep the frame rate up on slower devices by rendering fewer pixels
       frameAvg += (frame - frameAvg) * 0.05
       if (now - lastAdjust > 1200) {
         if (frameAvg > 1 / 45 && res > 0.6) {
@@ -381,13 +441,25 @@ export default function Mercury({ className }: { className?: string }) {
         lastAdjust = now
       }
 
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RED, gl.FLOAT, cur)
-      gl.uniform2f(uTexel, 1 / cols, 1 / rows)
-      gl.uniform2f(uRes, W, Hpx)
-      gl.uniform1f(uTime, ((now - start) / 1000) * (reduced ? 0.3 : 1))
+      data.fill(0)
+      let j = 0
+      for (const b of blobs) {
+        if (j >= MAX - 1) break
+        data[j * 3] = b.x
+        data[j * 3 + 1] = b.y
+        data[j * 3 + 2] = b.r
+        j++
+      }
+      data[j * 3] = cursor.x
+      data[j * 3 + 1] = cursor.y
+      data[j * 3 + 2] = cursor.r
+
+      gl.uniform2f(uRes, W, H)
+      gl.uniform1f(uTime, (now - start) / 1000)
       gl.uniform2f(uLight, light.x, light.y)
-      gl.uniform1f(uAspect, cssW / cssH)
+      gl.uniform3fv(uB, data)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
+
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -404,7 +476,6 @@ export default function Mercury({ className }: { className?: string }) {
       cancelAnimationFrame(raf)
       window.removeEventListener("pointermove", onMove)
       window.removeEventListener("pointerdown", onDown)
-      window.removeEventListener("pointercancel", onLeave)
       document.removeEventListener("pointerleave", onLeave)
       window.removeEventListener("blur", onLeave)
       document.removeEventListener("visibilitychange", onVis)
