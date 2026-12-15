@@ -1,29 +1,38 @@
 import type React from "react"
+import type { Metadata, Viewport } from "next"
+import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google"
 import "@/app/globals.css"
-import { ThemeProvider } from "@/components/theme-provider"
 import Header from "@/components/header"
 import Footer from "@/components/footer"
-import SubtleBackground from "@/components/subtle-background"
-import type { Metadata } from "next"
+import AmbientBackground from "@/components/ambient-background"
+
+const sans = Geist({ subsets: ["latin"], variable: "--font-sans", display: "swap" })
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" })
+const serif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  variable: "--font-serif",
+  display: "swap",
+})
 
 export const metadata: Metadata = {
   title: "Aarti Itikirala",
-  description: "Personal website of Aarti Itikirala",
-  generator: "v0.dev",
+  description: "Aarti Itikirala — software engineer building AI agents, cloud pipelines and developer tools.",
+}
+
+export const viewport: Viewport = {
+  themeColor: "#040a1a",
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className="h-full">
-      <body className="h-full bg-background font-sans antialiased">
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          <div className="relative min-h-[100dvh] grid grid-rows-[auto,1fr,auto]">
-            <SubtleBackground />
-            <Header />
-            <main className="min-h-0">{children}</main>
-            <Footer />
-          </div>
-        </ThemeProvider>
+    <html lang="en" className={`dark ${sans.variable} ${mono.variable} ${serif.variable}`}>
+      <body className="min-h-[100dvh] bg-background font-sans antialiased">
+        <AmbientBackground />
+        <Header />
+        <main className="relative">{children}</main>
+        <Footer />
       </body>
     </html>
   )

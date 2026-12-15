@@ -1,157 +1,81 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ExternalLink, Github } from "lucide-react"
+import type { ReactNode } from "react"
+import { ArrowUpRight, Github } from "lucide-react"
+import { PageHeader, Reveal, ShineCard } from "@/components/site/motion"
+import { projects } from "@/lib/data"
 
 export const metadata: Metadata = {
-  title: "Aarti Itikirala | Projects",
-  description: "Projects developed by Aarti Itikirala",
+  title: "Projects — Aarti Itikirala",
+  description: "Projects built by Aarti Itikirala",
 }
 
 export default function ProjectsPage() {
   return (
-    <div className="container py-12">
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-lg overflow-hidden bg-card border border-border/60">
-          <div className="bg-muted aspect-video flex items-center justify-center">
-  <img
-    src="/images/photo-blog.png"
-    alt="Photo Blog"
-    className="object-cover w-full h-full"
-  />
-</div>
-
-          <div className="p-6">
-            <div className="flex justify-between items-start mb-4">
-              <h2 className="text-2xl font-semibold">Aarti's Photo Blog</h2>
-              <div className="flex gap-2">
-                <Link href="https://github.com/aitikirala/aarti-photos" className="text-muted-foreground hover:text-foreground">
-                  <Github className="h-5 w-5" />
-                  <span className="sr-only">GitHub</span>
-                </Link>
-                <Link href="https://aarti-photos.vercel.app" className="text-muted-foreground hover:text-foreground">
-                  <ExternalLink className="h-5 w-5" />
-                  <span className="sr-only">Live Demo</span>
-                </Link>
+    <>
+      <PageHeader
+        index="02"
+        eyebrow="Projects"
+        title="Things I've"
+        accent="made."
+        intro="Side projects and coursework that grew legs — photography, computer vision, campus marketplaces and AI travel planning."
+      />
+      <div className="mx-auto grid max-w-6xl gap-6 px-6 md:grid-cols-2">
+        {projects.map((p, i) => (
+          <Reveal key={p.name} delay={(i % 2) * 0.1} className={i % 2 === 1 ? "md:mt-24" : ""}>
+            <ShineCard className="group overflow-hidden">
+              <div className="relative aspect-[4/3] overflow-hidden">
+                <img
+                  src={p.image}
+                  alt={`${p.name} screenshot`}
+                  className="h-full w-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-[1.05]"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[hsl(224_60%_8%)] via-transparent to-transparent" />
+                <span className="absolute left-5 top-5 rounded-full bg-black/40 px-3 py-1 font-mono text-[11px] tracking-wider text-white/80 backdrop-blur">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
               </div>
-            </div>
-            <p className="mb-4">
-              A creative space to grow my passion for photography and share the stories behind my travels.
-            </p>
-            <div className="flex flex-wrap gap-2 mb-4">
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Next.js</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">EXIF</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Blob Storage</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-lg overflow-hidden bg-card border border-border/60">
-          <div className="bg-muted aspect-video flex items-center justify-center">
-            <img
-    src="/images/palette-pin.png"
-    alt="Palette Pin"
-    className="object-cover w-full h-full"
-  />
-          </div>
-          <div className="p-6">
-            <div className="flex justify-between items-start mb-4">
-              <h2 className="text-2xl font-semibold">PalettePin</h2>
-              <div className="flex gap-2">
-                <Link href="https://github.com/aitikirala/palette_pin" className="text-muted-foreground hover:text-foreground">
-                  <Github className="h-5 w-5" />
-                  <span className="sr-only">GitHub</span>
-                </Link>
-                <Link href="https://github.com/aitikirala/palette_pin" className="text-muted-foreground hover:text-foreground">
-                  <ExternalLink className="h-5 w-5" />
-                  <span className="sr-only">Live Demo</span>
-                </Link>
+              <div className="p-7 md:p-9">
+                <div className="flex items-start justify-between gap-4">
+                  <h2 className="font-serif text-4xl tracking-tight">{p.name}</h2>
+                  <div className="flex shrink-0 gap-2">
+                    <IconLink href={p.github} label={`${p.name} on GitHub`}>
+                      <Github className="h-4 w-4" />
+                    </IconLink>
+                    {p.live && (
+                      <IconLink href={p.live} label={`${p.name} live site`}>
+                        <ArrowUpRight className="h-4 w-4" />
+                      </IconLink>
+                    )}
+                  </div>
+                </div>
+                <p className="mt-4 leading-relaxed text-white/70">{p.description}</p>
+                <div className="mt-7 flex flex-wrap gap-2">
+                  {p.tags.map((t) => (
+                    <span key={t} className="tag">
+                      {t}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
-            <p className="mb-4">
-              A visual inspiration application that extracts harmonious color palettes from any image to guide fashion and interior design choices.
-
-            </p>
-            <div className="flex flex-wrap gap-2 mb-4">
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">K-Means Clustering</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">OpenCV</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Algorithms</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Python</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-lg overflow-hidden bg-card border border-border/60">
-          <div className="bg-muted aspect-video flex items-center justify-center">
-            <img
-    src="/images/campusconnector3.png"
-    alt="Campus Connector"
-    className="object-cover w-full h-full"
-  />
-          </div>
-          <div className="p-6">
-            <div className="flex justify-between items-start mb-4">
-              <h2 className="text-2xl font-semibold">Campus Connector</h2>
-              <div className="flex gap-2">
-                <Link href="https://github.com/aitikirala/campusconnector" className="text-muted-foreground hover:text-foreground">
-                  <Github className="h-5 w-5" />
-                  <span className="sr-only">GitHub</span>
-                </Link>
-                <Link href="https://github.com/aitikirala/campusconnector" className="text-muted-foreground hover:text-foreground">
-                  <ExternalLink className="h-5 w-5" />
-                  <span className="sr-only">Live Demo</span>
-                </Link>
-              </div>
-            </div>
-            <p className="mb-4">
-              A campus-focused service marketplace app that connects UMD students with local student-run businesses for walkable, on-demand services.
-            </p>
-            <div className="flex flex-wrap gap-2 mb-4">
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">PHP</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Kotlin</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Database Design </span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">SQL</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-lg overflow-hidden bg-card border border-border/60">
-          <div className="bg-muted aspect-video flex items-center justify-center">
-            <img
-    src="/images/wingman.png"
-    alt="Wingman"
-    className="object-cover w-full h-full"
-  />
-          </div>
-          <div className="p-6">
-            <div className="flex justify-between items-start mb-4">
-              <h2 className="text-2xl font-semibold">Wingman</h2>
-              <div className="flex gap-2">
-                <Link href="https://github.com/aitikirala/wingman_app" className="text-muted-foreground hover:text-foreground">
-                  <Github className="h-5 w-5" />
-                  <span className="sr-only">GitHub</span>
-                </Link>
-                <Link href="https://github.com/aitikirala/wingman_app" className="text-muted-foreground hover:text-foreground">
-                  <ExternalLink className="h-5 w-5" />
-                  <span className="sr-only">Live Demo</span>
-                </Link>
-              </div>
-            </div>
-            <p className="mb-4">
-              A mobile application that uses AI to generate personalized trip itineraries based on location, vibe, nearby attractions, weather, and time.
-
-            </p>
-            <div className="flex flex-wrap gap-2 mb-4">
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Flutter</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Dart</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Kotlin</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Swift</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Firebase</span>
-              <span className="bg-badge/40 text-white dark:bg-[#8b5cf6]/30 dark:text-white px-2 py-1 rounded-md text-sm">Mobile/Web App Development</span>
-            </div>
-          </div>
-        </div>
+            </ShineCard>
+          </Reveal>
+        ))}
       </div>
-    </div>
+    </>
   )
 }
 
+function IconLink({ href, label, children }: { href: string; label: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={label}
+      className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-white/80 transition-all duration-300 hover:border-white hover:bg-white hover:text-[hsl(224_70%_6%)]"
+    >
+      {children}
+    </Link>
+  )
+}

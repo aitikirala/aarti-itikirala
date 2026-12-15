@@ -1,122 +1,89 @@
 import type { Metadata } from "next"
-import { Badge } from "@/components/ui/badge"
+import { Award, GraduationCap, Sparkles } from "lucide-react"
+import { PageHeader, Reveal, ShineCard } from "@/components/site/motion"
+import { education } from "@/lib/data"
 
 export const metadata: Metadata = {
-  title: "Aarti Itikirala | Education",
+  title: "Education — Aarti Itikirala",
   description: "Educational background of Aarti Itikirala",
 }
 
 export default function EducationPage() {
   return (
-    <div className="container py-12">
-      <div className="grid gap-6">
-        <div className="rounded-lg overflow-hidden bg-card/50 backdrop-blur-sm hover:shadow-md transition-all border border-border/60">
-          <div className="p-8">
-            <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-2 mb-6">
-              <h2 className="text-3xl font-semibold">Bachelor of Science in Computer Science</h2>
-              <Badge className="w-fit text-base px-3 py-1">2020 - 2024</Badge>
-            </div>
-            <p className="text-2xl text-muted-foreground mb-6">University of Maryland - College Park</p>
+    <>
+      <PageHeader index="03" eyebrow="Education" title="Where I" accent="learned." />
 
-            <div className="grid md:grid-cols-2 gap-8 mb-6">
+      <div className="mx-auto max-w-6xl space-y-6 px-6">
+        <Reveal>
+          <ShineCard className="overflow-hidden p-8 md:p-12">
+            <div className="flex flex-col justify-between gap-8 md:flex-row md:items-end">
               <div>
-                <p className="text-xl mb-6">
-                  <strong>Minor:</strong> Statistics
+                <div className="mb-8 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-gradient-to-br from-white/15 to-white/0">
+                  <GraduationCap className="h-6 w-6 text-[hsl(219_100%_85%)]" />
+                </div>
+                <h2 className="font-serif text-4xl leading-[1.05] tracking-tight md:text-6xl">{education.school}</h2>
+                <p className="mt-4 text-lg text-white/70">
+                  {education.degree} <span className="text-white/30">·</span> Minor in {education.minor}
                 </p>
-
-                <div className="mb-6">
-                  <h3 className="text-xl font-medium mb-3">Key Courses:</h3>
-                  <div className="flex flex-wrap gap-2">
-                    <Badge variant="outline" className="text-sm">
-                      Object Oriented Programming (Java)
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Advanced Data Structures in Java
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Functional Programming (Rust, OCaml, Ruby)
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Advanced Linear Algebra
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Discrete Structures
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Computer System Organization (C/C++)
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Practical Tools for Data Science (SQL, Python)
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      App Development (Kotlin, Swift)
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Compilers (C, Racket)
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Algorithms
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Database Design
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Human-Computer Interaction
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Network Security (C)
-                    </Badge>
-                    <Badge variant="outline" className="text-sm">
-                      Applied Probability and Statistics
-                    </Badge>
-                  </div>
-                </div>
               </div>
+              <span className="chrome-text shrink-0 font-serif text-5xl md:text-6xl">{education.years}</span>
+            </div>
+          </ShineCard>
+        </Reveal>
 
-              <div>
-                <h3 className="text-xl font-medium mb-3">Highlights:</h3>
-                <ul className="list-disc pl-5 space-y-2 mb-6">
-                  <li>Honors Student</li>
-                  <li>Association for Women in Computing Board Member</li>
-                  <li>Recipient of the OMSE Academic Excellence Award</li>
-                  <li>Women's Club Ultimate Frisbee Player </li>
-                </ul>
-
-                <h3 className="text-xl font-medium mb-3">Activities:</h3>
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant="outline" className="text-sm">
-                    Association for Women in Computing
-                  </Badge>
-                  <Badge variant="outline" className="text-sm">
-                    I4C
-                  </Badge>
-                  <Badge variant="outline" className="text-sm">
-                    Ultimate Frisbee
-                  </Badge>
-                  <Badge variant="outline" className="text-sm">
-                    Honors Humanities
-                  </Badge>
-                  <Badge variant="outline" className="text-sm">
-                    International Economics and Finance Society
-                  </Badge>
-                  <Badge variant="outline" className="text-sm">
-                    WMUC Radio
-                  </Badge>
-                </div>
+        <div className="grid gap-6 md:grid-cols-5">
+          <Reveal className="md:col-span-3">
+            <ShineCard className="h-full p-8 md:p-10">
+              <p className="eyebrow mb-6">Key coursework</p>
+              <div className="flex flex-wrap gap-2">
+                {education.courses.map((c) => (
+                  <span
+                    key={c}
+                    className="rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-white/80 transition-colors hover:border-white/30 hover:bg-white/[0.08]"
+                  >
+                    {c}
+                  </span>
+                ))}
               </div>
-            </div>
+            </ShineCard>
+          </Reveal>
 
-            <div className="bg-primary/5 p-4 rounded-lg">
-              <h3 className="text-xl font-medium mb-2">Capstone & Apprenticeship</h3>
-              <p className="italic">"Interdisciplinary Innovation and Practical Experience in Software Design"</p>
-              <p className="mt-2">
-                Completed a capstone project through the Honors Humanities program, integrating design thinking with technology and social impact. Simultaneously undertook an intensive apprenticeship, gaining hands-on experience in collaborative software development and client communication.
-
-              </p>
-            </div>
-          </div>
+          <Reveal delay={0.08} className="md:col-span-2">
+            <ShineCard className="h-full p-8 md:p-10">
+              <p className="eyebrow mb-6">Highlights</p>
+              <ul className="space-y-5">
+                {education.highlights.map((h) => (
+                  <li key={h} className="flex items-start gap-3">
+                    <Award className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(219_100%_80%)]" />
+                    <span className="text-white/85">{h}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="eyebrow mb-4 mt-10">Activities</p>
+              <div className="flex flex-wrap gap-2">
+                {education.activities.map((a) => (
+                  <span key={a} className="tag">
+                    {a}
+                  </span>
+                ))}
+              </div>
+            </ShineCard>
+          </Reveal>
         </div>
+
+        <Reveal>
+          <ShineCard className="p-8 md:p-12">
+            <div className="flex items-center gap-3">
+              <Sparkles className="h-4 w-4 text-[hsl(219_100%_80%)]" />
+              <p className="eyebrow">Capstone &amp; apprenticeship</p>
+            </div>
+            <p className="mt-6 max-w-3xl font-serif text-3xl italic leading-tight md:text-4xl">
+              &ldquo;{education.capstone.title}&rdquo;
+            </p>
+            <p className="mt-6 max-w-3xl leading-relaxed text-white/70">{education.capstone.body}</p>
+          </ShineCard>
+        </Reveal>
       </div>
-    </div>
+    </>
   )
 }
