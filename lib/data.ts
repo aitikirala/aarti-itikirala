@@ -122,7 +122,8 @@ export const certs: Cert[] = [
   {
     title: "Data Engineer – Associate",
     issuer: "AWS",
-    // TODO: add issue date and Credly link
+    // TODO: add issue date
+    href: "https://www.credly.com/badges/51c73396-7a84-425d-bb47-e368057ee197",
     image: "/aws_dataeng.png",
   },
   {
