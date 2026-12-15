@@ -151,6 +151,12 @@ type Blob = {
   ay: number
   phase: number
   life: number // <0 = permanent, else seconds remaining (splash droplets)
+  /** lobes ride on a parent drop at a slowly turning offset, so shapes are
+   *  smooth but asymmetric and gently morph over time */
+  parent?: Blob
+  dist?: number
+  ang?: number
+  spin?: number
 }
 
 export default function Mercury({ className }: { className?: string }) {
@@ -229,30 +235,36 @@ export default function Mercury({ className }: { className?: string }) {
       const cx = portrait ? 0.08 * aspect : 0.22 * aspect
       const cy = portrait ? 0.2 : 0.02
       const k = portrait ? 0.62 : 1 // radius scale
-      // main pool
-      // one round pool: a big drop with two smaller ones drifting inside it,
-      // so the outline stays circular and just breathes
-      blobs.push(mk(cx, cy, 0.14 * k))
-      blobs.push(mk(cx + 0.03 * k, cy + 0.025 * k, 0.085 * k))
-      blobs.push(mk(cx - 0.03 * k, cy - 0.02 * k, 0.075 * k))
-      // satellite beads
-      const beads = aspect > 1 ? 7 : 5
+      const lobe = (parent: Blob, r: number, dist: number, ang: number, spin: number) => {
+        const b = mk(parent.ax + Math.cos(ang) * dist, parent.ay + Math.sin(ang) * dist, r)
+        b.parent = parent
+        b.dist = dist
+        b.ang = ang
+        b.spin = spin
+        blobs.push(b)
+      }
+
+      // main pool: one big drop with three overlapping lobes of different sizes,
+      // close enough that the outline stays smooth but never symmetrical
+      const pool = mk(cx, cy, 0.12 * k)
+      blobs.push(pool)
+      const a0 = Math.random() * Math.PI * 2
+      lobe(pool, 0.088 * k, 0.092 * k, a0, 0.05)
+      lobe(pool, 0.074 * k, 0.085 * k, a0 + 2.3, -0.04)
+      lobe(pool, 0.06 * k, 0.085 * k, a0 + 4.1, 0.06)
+
+      // satellite drops: each is a pair of overlapping drops, so they read as
+      // little asymmetric puddles rather than perfect dots
+      const beads = aspect > 1 ? 6 : 4
       for (let i = 0; i < beads; i++) {
         const a = (i / beads) * Math.PI * 2 + Math.random() * 0.4
-        const dist = 0.26 + Math.random() * 0.2
-        blobs.push(
-          portrait
-            ? mk(
-                Math.cos(a) * aspect * (0.3 + Math.random() * 0.12),
-                cy + Math.sin(a) * (0.17 + Math.random() * 0.06),
-                0.018 + Math.random() * 0.016
-              )
-            : mk(
-                cx + Math.cos(a) * dist * 1.25 * s,
-                cy + Math.sin(a) * dist * 0.85,
-                0.024 + Math.random() * 0.024
-              )
-        )
+        const dist = 0.28 + Math.random() * 0.18
+        const r = portrait ? 0.02 + Math.random() * 0.016 : 0.026 + Math.random() * 0.024
+        const root = portrait
+          ? mk(Math.cos(a) * aspect * (0.3 + Math.random() * 0.12), cy + Math.sin(a) * (0.17 + Math.random() * 0.06), r)
+          : mk(cx + Math.cos(a) * dist * 1.25 * s, cy + Math.sin(a) * dist * 0.85, r)
+        blobs.push(root)
+        lobe(root, r * (0.6 + Math.random() * 0.2), r * (0.5 + Math.random() * 0.2), Math.random() * Math.PI * 2, (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.1))
       }
     }
     layout()
@@ -388,9 +400,17 @@ export default function Mercury({ className }: { className?: string }) {
           const reachR = cursor.active ? cursor.r : blobs[0].r
           if (home < reachR * 0.8) b.life = Math.min(b.life, 0.25)
           b.r = b.baseR * Math.min(1, b.life * 4)
+        } else if (b.parent) {
+          // lobe: held to its parent at a slowly turning, breathing offset
+          const ang = b.ang! + t * b.spin! * speed
+          const dd = b.dist! * (1 + Math.sin(t * 0.4 * speed + b.phase) * 0.12)
+          const tx = b.parent.x + Math.cos(ang) * dd
+          const ty = b.parent.y + Math.sin(ang) * dd
+          b.vx += (tx - b.x) * dt * 18
+          b.vy += (ty - b.y) * dt * 18
+          b.r = b.baseR * (1 + Math.sin(t * 0.7 * speed + b.phase) * 0.05)
         } else {
-          // drift around its anchor
-          // the pool barely moves (keeps it round); beads wander more
+          // drift around its anchor; the big pool barely moves, drops wander more
           const wob = b.baseR > 0.06 ? 0.012 : 0.035
           const tx = b.ax + Math.sin(t * 0.35 * speed + b.phase) * wob + Math.sin(t * 0.17 * speed + b.phase * 2.1) * wob
           const ty = b.ay + Math.cos(t * 0.29 * speed + b.phase * 1.3) * wob
@@ -400,7 +420,7 @@ export default function Mercury({ className }: { className?: string }) {
           b.r = b.baseR * (1 + Math.sin(t * 0.8 * speed + b.phase) * 0.06)
         }
         // attraction to cursor — beads stretch toward it like real mercury
-        if (cursor.active && cursor.r > 0.01) {
+        if (cursor.active && cursor.r > 0.01 && !b.parent) {
           const dx = cursor.x - b.x
           const dy = cursor.y - b.y
           const d = Math.hypot(dx, dy) + 1e-4
