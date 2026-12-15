@@ -10,34 +10,17 @@ export default function Home() {
       <Hero />
 
       <div className="relative bg-background">
-        {/* ---------- intro ---------- */}
-        <section className="mx-auto max-w-6xl px-6 pt-28 md:pt-40">
+        {/* ---------- about: one line ---------- */}
+        <section className="mx-auto max-w-6xl px-6 pt-32 md:pt-48">
           <Reveal>
-            <p className="eyebrow mb-8">About</p>
+            <p className="eyebrow mb-10">About</p>
           </Reveal>
           <Reveal delay={0.05}>
-            <p className="max-w-4xl text-3xl font-light leading-[1.25] tracking-tight text-white/90 md:text-5xl">
-              I&apos;m a software engineer who turns messy workflows into{" "}
-              <span className="font-serif italic chrome-text">quiet, reliable systems</span> — AI agents that talk to
-              real tools, cloud pipelines that just run, and the interfaces people actually enjoy using.
+            <p className="max-w-5xl font-serif text-5xl leading-[1.02] tracking-tight text-white/95 md:text-7xl lg:text-8xl">
+              I build AI agents that <span className="chrome-text italic">do real work</span> — on secure, scalable
+              systems built to last.
             </p>
           </Reveal>
-
-          <div className="mt-20 grid grid-cols-2 gap-px overflow-hidden rounded-3xl border border-white/[0.07] bg-white/[0.07] md:grid-cols-4">
-            {[
-              { k: "5", v: "AI agents shipped to production at JPMorgan Chase" },
-              { k: "76%", v: "less manual intervention from serverless pipelines" },
-              { k: "15+", v: "engineers enabled through AI demos & sessions" },
-              { k: String(certs.length), v: "industry certifications across AWS & Oracle" },
-            ].map((s, i) => (
-              <Reveal key={s.v} delay={i * 0.06} className="bg-background">
-                <div className="h-full p-6 md:p-8">
-                  <div className="chrome-text font-serif text-6xl md:text-7xl">{s.k}</div>
-                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{s.v}</p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
         </section>
 
         {/* ---------- experience ---------- */}
