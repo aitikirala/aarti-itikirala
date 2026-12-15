@@ -54,11 +54,9 @@ export default function Hero() {
         >
           <p className="max-w-md text-lg leading-relaxed text-white/75">{profile.tagline}</p>
           <div className="hidden items-center gap-6 font-mono text-[11px] uppercase tracking-[0.2em] text-white/50 md:flex">
-            <span>Roll through beads</span>
+            <span>Move to stir</span>
             <span className="h-px w-6 bg-white/25" />
-            <span>Hold to gather</span>
-            <span className="h-px w-6 bg-white/25" />
-            <span>Release to scatter</span>
+            <span>Click to splash</span>
           </div>
         </motion.div>
       </div>
