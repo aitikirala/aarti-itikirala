@@ -25,7 +25,7 @@ const FRAG = `
 precision highp float;
 uniform vec2 u_res;
 uniform float u_time;
-uniform vec3 u_b[${MAX}];
+uniform vec4 u_b[${MAX}];
 uniform vec2 u_light;
 
 const float T = 1.0;
@@ -68,21 +68,34 @@ void main() {
   vec2 p = (frag - 0.5 * u_res) / u_res.y;
   float px = 1.0 / u_res.y;
 
+  // Drops are grouped (a drop plus the lobes fused onto it). Inside a group the
+  // field is a soft sum, so lobes melt together into one smooth, rounded outline;
+  // between groups it is squared, so separate drops stay crisp and only merge
+  // when they really touch.
   float f = 0.0;
   vec2 g = vec2(0.0);
+  float fg = 0.0;
+  vec2 gg = vec2(0.0);
+  float cur = -1.0;
   for (int i = 0; i < ${MAX}; i++) {
-    vec3 b = u_b[i];
+    vec4 b = u_b[i];
     if (b.z <= 0.0) continue;
+    if (b.w != cur) {
+      f += fg * fg;
+      g += 2.0 * fg * gg;
+      fg = 0.0;
+      gg = vec2(0.0);
+      cur = b.w;
+    }
     vec2 d = p - b.xy;
     float r2 = b.z * b.z;
-    // tight (r²/d²)² falloff with a soft core: beads stay round and only
-    // blend when they actually meet, instead of bulging toward each other
     float den = dot(d, d) + 0.1 * r2;
     float v = r2 / den;
-    float kk = v * v;
-    f += kk;
-    g += -4.0 * kk / den * d;
+    fg += v;
+    gg += -2.0 * v / den * d;
   }
+  f += fg * fg;
+  g += 2.0 * fg * gg;
 
   // ---------- background ----------
   vec2 uv = frag / u_res;
@@ -94,7 +107,7 @@ void main() {
   bg *= mix(1.0, 0.55, smoothstep(0.4, 1.25, length(p * vec2(0.85, 1.0))));
 
   // ---------- mercury surface ----------
-  float k = 1.1;
+  float k = 0.7;
   float e = max(f - T, 0.0);
   float ex = exp(-e * k);
   float h = 1.0 - ex;                  // height 0..1
@@ -120,6 +133,14 @@ void main() {
   col += vec3(0.9, 0.95, 1.0) * spec * 1.4;
   float spec2 = pow(max(dot(n, normalize(vec3(0.6, -0.3, 0.75) - viewDir)), 0.0), 60.0);
   col += vec3(0.30, 0.45, 0.95) * spec2 * 0.5;
+
+  // lightly metallic: pull the reflection toward a cool steel-blue and add a
+  // broad satin sheen so it reads as polished metal rather than glass
+  float lum = dot(col, vec3(0.3, 0.5, 0.2));
+  col = mix(col, lum * vec3(0.80, 0.90, 1.10), 0.35);
+  float sheen = pow(max(dot(n, H), 0.0), 14.0);
+  col += vec3(0.55, 0.65, 0.85) * sheen * 0.22;
+  col += vec3(0.45, 0.55, 0.85) * fres * 0.18;
 
   // inner shading so the rim reads as rounded
   col *= mix(0.85, 1.0, smoothstep(0.0, 0.6, h));
@@ -246,12 +267,12 @@ export default function Mercury({ className }: { className?: string }) {
 
       // main pool: one big drop with three overlapping lobes of different sizes,
       // close enough that the outline stays smooth but never symmetrical
-      const pool = mk(cx, cy, 0.12 * k)
+      const pool = mk(cx, cy, 0.1 * k)
       blobs.push(pool)
       const a0 = Math.random() * Math.PI * 2
-      lobe(pool, 0.088 * k, 0.092 * k, a0, 0.05)
-      lobe(pool, 0.074 * k, 0.085 * k, a0 + 2.3, -0.04)
-      lobe(pool, 0.06 * k, 0.085 * k, a0 + 4.1, 0.06)
+      lobe(pool, 0.072 * k, 0.088 * k, a0, 0.05)
+      lobe(pool, 0.06 * k, 0.082 * k, a0 + 2.3, -0.04)
+      lobe(pool, 0.05 * k, 0.08 * k, a0 + 4.1, 0.06)
 
       // satellite drops: each is a pair of overlapping drops, so they read as
       // little asymmetric puddles rather than perfect dots
@@ -263,8 +284,17 @@ export default function Mercury({ className }: { className?: string }) {
         const root = portrait
           ? mk(Math.cos(a) * aspect * (0.3 + Math.random() * 0.12), cy + Math.sin(a) * (0.17 + Math.random() * 0.06), r)
           : mk(cx + Math.cos(a) * dist * 1.25 * s, cy + Math.sin(a) * dist * 0.85, r)
+        // keep satellites clear of the main pool so they never fuse into a crease
+        const ddx = root.ax - pool.ax
+        const ddy = root.ay - pool.ay
+        const dd = Math.hypot(ddx, ddy) + 1e-4
+        const minD = pool.r * 2.1 + r * 1.6
+        if (dd < minD) {
+          root.ax = root.x = pool.ax + (ddx / dd) * minD
+          root.ay = root.y = pool.ay + (ddy / dd) * minD
+        }
         blobs.push(root)
-        lobe(root, r * (0.6 + Math.random() * 0.2), r * (0.5 + Math.random() * 0.2), Math.random() * Math.PI * 2, (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.1))
+        lobe(root, r * (0.55 + Math.random() * 0.15), r * (0.5 + Math.random() * 0.2), Math.random() * Math.PI * 2, (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.1))
       }
     }
     layout()
@@ -352,7 +382,7 @@ export default function Mercury({ className }: { className?: string }) {
     })
     io.observe(canvas)
 
-    const data = new Float32Array(MAX * 3)
+    const data = new Float32Array(MAX * 4)
     let raf = 0
     let prev = performance.now()
     const start = prev
@@ -467,21 +497,25 @@ export default function Mercury({ className }: { className?: string }) {
 
       data.fill(0)
       let j = 0
+      let group = 0
       for (const b of blobs) {
         if (j >= MAX - 1) break
-        data[j * 3] = b.x
-        data[j * 3 + 1] = b.y
-        data[j * 3 + 2] = b.r
+        if (!b.parent) group++
+        data[j * 4] = b.x
+        data[j * 4 + 1] = b.y
+        data[j * 4 + 2] = b.r
+        data[j * 4 + 3] = group
         j++
       }
-      data[j * 3] = cursor.x
-      data[j * 3 + 1] = cursor.y
-      data[j * 3 + 2] = cursor.r
+      data[j * 4] = cursor.x
+      data[j * 4 + 1] = cursor.y
+      data[j * 4 + 2] = cursor.r
+      data[j * 4 + 3] = group + 1
 
       gl.uniform2f(uRes, W, H)
       gl.uniform1f(uTime, (now - start) / 1000)
       gl.uniform2f(uLight, light.x, light.y)
-      gl.uniform3fv(uB, data)
+      gl.uniform4fv(uB, data)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
 
       raf = requestAnimationFrame(tick)
