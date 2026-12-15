@@ -99,25 +99,31 @@ export const projects: Project[] = [
 export type Cert = {
   title: string
   issuer: string
-  issued: string
-  href: string
+  issued?: string
+  href?: string
   image: string
 }
 
 export const certs: Cert[] = [
   {
     title: "Solutions Architect – Associate",
-    issuer: "Amazon Web Services",
+    issuer: "AWS",
     issued: "Aug 2024",
     href: "https://www.credly.com/badges/38efde8c-4e2a-436d-8003-de2bb80d7c96",
     image: "/aws_solarch.png",
   },
   {
     title: "Machine Learning Engineer – Associate",
-    issuer: "Amazon Web Services",
+    issuer: "AWS",
     issued: "May 2025",
     href: "https://www.credly.com/badges/6c3e625b-5e9a-4896-a201-53fd209436b8",
     image: "/machlearning.png",
+  },
+  {
+    title: "Data Engineer – Associate",
+    issuer: "AWS",
+    // TODO: add issue date and Credly link
+    image: "/aws_dataeng.png",
   },
   {
     title: "Java SE 11 Developer",

@@ -8,7 +8,7 @@ import { Reveal } from "@/components/site/motion"
 
 export default function CertificationsSpotlight({ certs }: { certs: Cert[] }) {
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 px-6 md:grid-cols-3">
+    <div className="mx-auto grid max-w-6xl gap-6 px-6 sm:grid-cols-2 lg:grid-cols-4">
       {certs.map((c, i) => (
         <Reveal key={c.title} delay={i * 0.08} className="h-full">
           <CertCard cert={c} />
@@ -43,13 +43,13 @@ function CertCard({ cert }: { cert: Cert }) {
     <div className="h-full" style={{ perspective: 1000 }}>
       <motion.a
         href={cert.href}
-        target="_blank"
-        rel="noopener noreferrer"
+        target={cert.href ? "_blank" : undefined}
+        rel={cert.href ? "noopener noreferrer" : undefined}
         onPointerMove={onMove}
         onPointerLeave={onLeave}
         style={{ rotateX: rx, rotateY: ry, transformStyle: "preserve-3d" }}
         className="glass group relative block h-full overflow-hidden rounded-3xl p-8"
-        aria-label={`View credential: ${cert.title}`}
+        aria-label={cert.href ? `View credential: ${cert.title}` : cert.title}
       >
         <motion.div className="pointer-events-none absolute inset-0" style={{ background: glare }} />
         <div className="relative flex aspect-square items-center justify-center" style={{ transform: "translateZ(50px)" }}>
@@ -64,9 +64,11 @@ function CertCard({ cert }: { cert: Cert }) {
           <p className="eyebrow">{cert.issuer}</p>
           <div className="mt-3 flex items-start justify-between gap-3">
             <h2 className="text-xl font-medium leading-snug tracking-tight">{cert.title}</h2>
-            <ArrowUpRight className="mt-1 h-5 w-5 shrink-0 text-white/40 transition-all duration-300 group-hover:rotate-45 group-hover:text-white" />
+            {cert.href && <ArrowUpRight className="mt-1 h-5 w-5 shrink-0 text-white/40 transition-all duration-300 group-hover:rotate-45 group-hover:text-white" />}
           </div>
-          <p className="mt-4 font-mono text-xs uppercase tracking-wider text-white/40">Issued {cert.issued}</p>
+          {cert.issued && (
+            <p className="mt-4 font-mono text-xs uppercase tracking-wider text-white/40">Issued {cert.issued}</p>
+          )}
         </div>
       </motion.a>
     </div>

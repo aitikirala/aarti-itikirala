@@ -144,7 +144,7 @@ export default function Home() {
                     />
                   ))}
                 </div>
-                <p className="mt-6 text-muted-foreground">AWS Solutions Architect, AWS ML Engineer & Oracle Java SE 11.</p>
+                <p className="mt-6 text-muted-foreground">AWS Solutions Architect, ML Engineer & Data Engineer, plus Oracle Java SE 11.</p>
                 <Arrow />
               </ShineCard>
               </Link>
