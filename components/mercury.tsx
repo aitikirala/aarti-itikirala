@@ -74,11 +74,14 @@ void main() {
     vec3 b = u_b[i];
     if (b.z <= 0.0) continue;
     vec2 d = p - b.xy;
-    float d2 = dot(d, d) + 1e-5;
     float r2 = b.z * b.z;
-    float v = r2 / d2;
-    f += v;
-    g += -2.0 * v / d2 * d;
+    // tight (r²/d²)² falloff with a soft core: beads stay round and only
+    // blend when they actually meet, instead of bulging toward each other
+    float den = dot(d, d) + 0.1 * r2;
+    float v = r2 / den;
+    float kk = v * v;
+    f += kk;
+    g += -4.0 * kk / den * d;
   }
 
   // ---------- background ----------
@@ -86,17 +89,17 @@ void main() {
   vec3 bg = mix(vec3(0.012, 0.025, 0.070), vec3(0.030, 0.060, 0.150), uv.y);
   bg += vec3(0.05, 0.09, 0.22) * smoothstep(0.9, 0.0, length(p - vec2(0.35, 0.15)));
   // soft reflective glow pooled around the mercury
-  bg += vec3(0.10, 0.18, 0.42) * smoothstep(0.15, 0.95, f) * 0.35;
+  bg += vec3(0.10, 0.18, 0.42) * smoothstep(0.15, 0.95, sqrt(f)) * 0.35;
   // vignette
   bg *= mix(1.0, 0.55, smoothstep(0.4, 1.25, length(p * vec2(0.85, 1.0))));
 
   // ---------- mercury surface ----------
-  float k = 2.4;
+  float k = 1.1;
   float e = max(f - T, 0.0);
   float ex = exp(-e * k);
   float h = 1.0 - ex;                  // height 0..1
   vec2 dh = k * ex * g;                // gradient of height
-  vec3 n = normalize(vec3(-dh * 0.018, 1.0));
+  vec3 n = normalize(vec3(-dh * 0.014, 1.0));
 
   vec3 viewDir = vec3(0.0, 0.0, -1.0);
   vec3 r = reflect(viewDir, n);
@@ -227,13 +230,13 @@ export default function Mercury({ className }: { className?: string }) {
       const cy = portrait ? 0.2 : 0.02
       const k = portrait ? 0.62 : 1 // radius scale
       // main pool
-      blobs.push(mk(cx, cy, 0.105 * k))
-      blobs.push(mk(cx + 0.13 * s, cy + 0.06 * k, 0.08 * k))
-      blobs.push(mk(cx - 0.1 * s, cy - 0.07 * k, 0.07 * k))
-      blobs.push(mk(cx + 0.06 * s, cy - 0.12 * k, 0.06 * k))
-      blobs.push(mk(cx - 0.05 * s, cy + 0.12 * k, 0.055 * k))
+      // one round pool: a big drop with two smaller ones drifting inside it,
+      // so the outline stays circular and just breathes
+      blobs.push(mk(cx, cy, 0.14 * k))
+      blobs.push(mk(cx + 0.03 * k, cy + 0.025 * k, 0.085 * k))
+      blobs.push(mk(cx - 0.03 * k, cy - 0.02 * k, 0.075 * k))
       // satellite beads
-      const beads = aspect > 1 ? 11 : 7
+      const beads = aspect > 1 ? 7 : 5
       for (let i = 0; i < beads; i++) {
         const a = (i / beads) * Math.PI * 2 + Math.random() * 0.4
         const dist = 0.26 + Math.random() * 0.2
@@ -242,12 +245,12 @@ export default function Mercury({ className }: { className?: string }) {
             ? mk(
                 Math.cos(a) * aspect * (0.3 + Math.random() * 0.12),
                 cy + Math.sin(a) * (0.17 + Math.random() * 0.06),
-                0.012 + Math.random() * 0.018
+                0.018 + Math.random() * 0.016
               )
             : mk(
                 cx + Math.cos(a) * dist * 1.25 * s,
                 cy + Math.sin(a) * dist * 0.85,
-                0.018 + Math.random() * 0.03
+                0.024 + Math.random() * 0.024
               )
         )
       }
@@ -387,7 +390,8 @@ export default function Mercury({ className }: { className?: string }) {
           b.r = b.baseR * Math.min(1, b.life * 4)
         } else {
           // drift around its anchor
-          const wob = 0.035
+          // the pool barely moves (keeps it round); beads wander more
+          const wob = b.baseR > 0.06 ? 0.012 : 0.035
           const tx = b.ax + Math.sin(t * 0.35 * speed + b.phase) * wob + Math.sin(t * 0.17 * speed + b.phase * 2.1) * wob
           const ty = b.ay + Math.cos(t * 0.29 * speed + b.phase * 1.3) * wob
           b.vx += (tx - b.x) * dt * 3.2
