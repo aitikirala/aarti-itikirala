@@ -1,59 +1,51 @@
-"use client"
-
 import Link from "next/link"
-import { Github, Linkedin, FileText } from "lucide-react"
-import { useState } from "react"
-import { usePathname } from "next/navigation"
-import ResumeViewer from "./resume-viewer"
+import type { ReactNode } from "react"
+import { ArrowUpRight, FileText, Github, Linkedin } from "lucide-react"
+import { profile } from "@/lib/data"
+import { ResumeButton } from "@/components/resume-viewer"
 
 export default function Footer() {
-  const [showResume, setShowResume] = useState(false)
-  const pathname = usePathname()
-
-  // Only pin footer on these routes
-  const fixedRoutes = new Set<string>(["/", "/education", "/certifications"])
-  const isFixed = fixedRoutes.has(pathname)
-
+  const year = new Date().getFullYear()
   return (
-    <>
-      <footer className={isFixed ? "bg-transparent fixed bottom-0 left-0 right-0 z-50" : "bg-transparent"}>
-        <div className="w-full px-4 sm:px-6 md:px-8 flex h-16 items-center justify-center gap-6">
-          <p className="text-sm text-muted-foreground">
-            © {new Date().getFullYear()} By Aarti Itikirala
-          </p>
-
-          <Link
-            href="https://github.com/aitikirala"
-            target="_blank"
-            rel="noreferrer"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <Github className="h-5 w-5" />
-            <span className="sr-only">GitHub</span>
-          </Link>
-
-          <Link
-            href="https://www.linkedin.com/in/aarti-itikirala/"
-            target="_blank"
-            rel="noreferrer"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <Linkedin className="h-5 w-5" />
-            <span className="sr-only">LinkedIn</span>
-          </Link>
-
-          <button
-            onClick={() => setShowResume(true)}
-            className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
-            aria-label="View Resume"
-          >
-            <FileText className="h-5 w-5" />
-            <span className="text-sm">Resume</span>
-          </button>
+    <footer className="relative mt-24 border-t border-white/[0.07]">
+      <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
+        <div className="flex flex-col gap-10 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p className="eyebrow mb-4">Say hello</p>
+            <h2 className="font-serif text-5xl leading-[0.95] tracking-tight md:text-7xl">
+              Let&apos;s build something
+              <br />
+              <span className="chrome-text italic">fluid.</span>
+            </h2>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <FooterLink href={profile.linkedin} icon={<Linkedin className="h-4 w-4" />} label="LinkedIn" />
+            <FooterLink href={profile.github} icon={<Github className="h-4 w-4" />} label="GitHub" />
+            <ResumeButton className="group inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-5 py-3 text-sm transition-all hover:border-white/25 hover:bg-white/[0.08]">
+              <FileText className="h-4 w-4" /> Resume
+              <ArrowUpRight className="h-3.5 w-3.5 opacity-50 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100" />
+            </ResumeButton>
+          </div>
         </div>
-      </footer>
+        <div className="mt-16 flex flex-col justify-between gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground sm:flex-row">
+          <span>© {year} Aarti Itikirala</span>
+          <span>Designed &amp; built with Next.js + WebGL</span>
+        </div>
+      </div>
+    </footer>
+  )
+}
 
-      {showResume && <ResumeViewer onClose={() => setShowResume(false)} />}
-    </>
+function FooterLink({ href, icon, label }: { href: string; icon: ReactNode; label: string }) {
+  return (
+    <Link
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="group inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-5 py-3 text-sm transition-all hover:border-white/25 hover:bg-white/[0.08]"
+    >
+      {icon} {label}
+      <ArrowUpRight className="h-3.5 w-3.5 opacity-50 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100" />
+    </Link>
   )
 }
