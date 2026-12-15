@@ -35,26 +35,22 @@ uniform vec4 u_rp[${RIPPLES}];  // x, y, age, amplitude
 uniform vec2 u_light;
 uniform float u_scale;
 
-// Desaturated navy studio: dark floor, silver horizon, slate sky, a softbox.
+// Soft navy studio: only wide, smooth gradients so reflections stay calm.
 vec3 env(vec3 r) {
   float y = r.y;
-  vec3 floorC = vec3(0.012, 0.020, 0.050);
-  vec3 horizon = vec3(0.92, 0.95, 1.0);
-  vec3 sky = vec3(0.58, 0.65, 0.82);
-  vec3 zenith = vec3(0.26, 0.33, 0.52);
-  vec3 c = mix(floorC, horizon, smoothstep(-0.30, 0.0, y));
-  c = mix(c, sky, smoothstep(0.0, 0.30, y));
-  c = mix(c, zenith, smoothstep(0.45, 1.0, y));
-  // dark navy band just under the horizon gives that liquid-chrome contrast
-  c *= 1.0 - 0.75 * exp(-abs(y + 0.12) * 14.0);
-  c += vec3(0.95, 0.97, 1.0) * exp(-abs(y - 0.015) * 55.0) * 0.9;
+  vec3 floorC = vec3(0.02, 0.035, 0.08);
+  vec3 horizon = vec3(0.70, 0.76, 0.90);
+  vec3 sky = vec3(0.46, 0.53, 0.72);
+  vec3 zenith = vec3(0.20, 0.27, 0.46);
+  vec3 c = mix(floorC, horizon, smoothstep(-0.55, 0.12, y));
+  c = mix(c, sky, smoothstep(0.12, 0.5, y));
+  c = mix(c, zenith, smoothstep(0.5, 1.0, y));
 
-  vec2 sb = vec2(r.x - (u_light.x * 0.35 - 0.10), y - (0.60 + u_light.y * 0.10));
-  float box = smoothstep(0.26, 0.05, max(abs(sb.x) * 0.75, abs(sb.y) * 1.8));
-  c += vec3(1.0) * box * 1.35;
+  // big, very soft overhead light that drifts with the cursor
+  vec2 sb = vec2(r.x - (u_light.x * 0.35 - 0.10), y - (0.58 + u_light.y * 0.10));
+  float box = exp(-dot(sb * vec2(2.2, 4.0), sb * vec2(2.2, 4.0)));
+  c += vec3(0.95, 0.97, 1.0) * box * 0.7;
 
-  float strip = smoothstep(0.035, 0.0, abs(r.x - 0.70)) * smoothstep(-0.1, 0.45, y);
-  c += vec3(0.75, 0.82, 1.0) * strip * 0.9;
   c *= 0.85 + 0.3 * smoothstep(-1.0, 1.0, r.x * 0.8 + y * 0.3);
   return c;
 }
@@ -65,7 +61,7 @@ void main() {
   vec2 frag = gl_FragCoord.xy;
   vec2 p = (frag - 0.5 * u_res) / u_res.y;
   float px = 1.0 / u_res.y;
-  float K = 0.028 * u_scale; // fillet size where beads touch
+  float K = 0.05 * u_scale; // fillet size where beads touch
 
   // ---------- smooth union of circles: distance, gradient, local radius ----------
   float d = 1e3;
@@ -106,7 +102,7 @@ void main() {
   float outside = max(d, 0.0);
   bg += vec3(0.16, 0.22, 0.40) * exp(-outside / (0.05 * u_scale)) * 0.22;
   // tight contact shadow
-  bg *= 1.0 - 0.55 * exp(-outside / (0.008 * u_scale));
+  bg *= 1.0 - 0.3 * exp(-outside / (0.025 * u_scale));
   bg += vec3(0.5, 0.6, 0.9) * ring * 0.04;
   bg *= mix(1.0, 0.55, smoothstep(0.45, 1.3, length(p * vec2(0.85, 1.0))));
 
@@ -114,10 +110,14 @@ void main() {
   float s = max(-d, 0.0);                       // depth inside the edge
   float rho = min(0.05 * u_scale, rl);          // rim radius (= bead radius for small beads)
   float rimT = clamp((rho - s) / max(rho, 1e-4), 0.0, 1.0);    // sphere-like rim
-  float domeT = 0.5 * clamp(1.0 - s / max(rl, 1e-4), 0.0, 1.0); // shallow dome on pools
-  float t = max(rimT, domeT);
+  // shallow dome on big pools only; it fades to zero at each lobe's centre so
+  // there's no pinch where the surface direction flips
+  float domeT = 0.42 * clamp(1.0 - s / max(rl * 0.92, 1e-4), 0.0, 1.0)
+              * smoothstep(0.05 * u_scale, 0.09 * u_scale, rl);
+  // cap the tilt so rims never catch a razor-thin, aliased horizon line
+  float t = min(max(rimT, domeT), 0.96);
   vec3 n = vec3(gd * t, sqrt(max(1.0 - t * t, 0.0)));
-  n = normalize(n + vec3(rip * 0.35, 0.0));
+  n = normalize(n + vec3(rip * 0.2, 0.0));
 
   vec3 viewDir = vec3(0.0, 0.0, -1.0);
   vec3 r = reflect(viewDir, n);
@@ -128,16 +128,16 @@ void main() {
   col *= mix(vec3(0.84, 0.88, 0.98), vec3(1.0), fres);
 
   vec3 L = normalize(vec3(u_light * 0.6 + vec2(-0.25, 0.55), 0.8));
-  float spec = pow(max(dot(n, normalize(L - viewDir)), 0.0), 220.0);
-  col += vec3(1.0) * spec * 1.6;
+  // broad, soft sheen instead of a pin-point glint
+  float spec = pow(max(dot(n, normalize(L - viewDir)), 0.0), 28.0);
+  col += vec3(0.9, 0.94, 1.0) * spec * 0.35;
 
   // the last sliver of rim turns dark, like a real bead's silhouette
-  col *= mix(1.0, 0.35, smoothstep(0.86, 1.0, t) * step(domeT, rimT));
+  col *= mix(1.0, 0.7, smoothstep(0.75, 0.96, t));
 
-  float a = smoothstep(px * 0.9, -px * 0.9, d);
+  float a = smoothstep(px * 1.8, -px * 1.8, d);
   vec3 outc = mix(bg, col, a);
 
-  outc += (hash(frag + fract(u_time) * 100.0) - 0.5) * 0.014;
   gl_FragColor = vec4(outc, 1.0);
 }
 `
@@ -255,13 +255,13 @@ export default function Mercury({ className }: { className?: string }) {
       beads.push(mk("pool", homeX, homeY, 0.115 * S))
       beads.push(mk("pool", homeX + 0.06 * S, homeY + 0.035 * S, 0.088 * S))
       beads.push(mk("pool", homeX - 0.035 * S, homeY - 0.05 * S, 0.08 * S))
-      const n = portrait ? 6 : 9
+      const n = portrait ? 3 : 5
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + Math.random() * 0.5
         const dist = (0.24 + Math.random() * 0.17) * (portrait ? 0.8 : 1)
         const x = homeX + Math.cos(a) * dist * (portrait ? aspect * 1.4 : 1.25)
         const y = homeY + Math.sin(a) * dist * 0.8
-        beads.push(mk("bead", x, y, (0.012 + Math.random() * 0.026) * S))
+        beads.push(mk("bead", x, y, (0.026 + Math.random() * 0.02) * S))
       }
     }
     layout()
@@ -278,8 +278,8 @@ export default function Mercury({ className }: { className?: string }) {
 
     /** Break an area into round beads and fling them out from (x, y). */
     const scatter = (x: number, y: number, area: number, speed: number, fromR: number) => {
-      const rMin = 0.009 * S
-      const rMax = 0.042 * S
+      const rMin = 0.02 * S
+      const rMax = 0.05 * S
       let left = area
       const made: Bead[] = []
       while (left > rMin * rMin && freeSlots() - made.length > 0) {
@@ -572,11 +572,11 @@ export default function Mercury({ className }: { className?: string }) {
       // left alone, the pool sheds an occasional bead so the scene stays alive
       shedTimer -= dt
       const free = beads.filter((b) => b.kind === "bead" && !b.into).length
-      const minFree = aspect < 1 ? 4 : 6
+      const minFree = aspect < 1 ? 3 : 4
       if (idle && free < minFree && shedTimer <= 0 && freeSlots() > 0) {
         const pools = beads.filter((b) => b.kind === "pool")
         const src = pools.reduce((m, b) => (b.tr > m.tr ? b : m), pools[0])
-        const r = (0.014 + Math.random() * 0.018) * S
+        const r = (0.024 + Math.random() * 0.014) * S
         if (src.tr * src.tr - r * r > (0.09 * S) ** 2) {
           const a = Math.random() * Math.PI * 2
           const nb = mk("bead", src.x + Math.cos(a) * (src.r - r), src.y + Math.sin(a) * (src.r - r), r * 0.5)
